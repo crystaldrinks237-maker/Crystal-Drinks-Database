@@ -10,7 +10,10 @@ const { exportAllTablesAsJSON } = require('../lib/backup');
 const { activeVariants, allVariantsIncludingInactive, getProductionMap, saveAttendance, getSetting } = require('../lib/attendanceService');
 const { ensureAllVariantsExist } = require('../lib/migrate');
 const { round2, listCustomersWithBalances, getBalance, findCustomerByName } = require('../lib/customerService');
-const { round3, getBottleTotals, getVariantStockMap, getVariantStock, getMaterialsWithStock } = require('../lib/stockService');
+const {
+  round3, getBottleTotals, getVariantStockMap, getVariantStock, getMaterialsWithStock,
+  planShortfalls, saveAutoTransfers
+} = require('../lib/stockService');
 
 // A "pet" is a crate; how many bottles it holds depends on the type (bottle_types.bottles_per_pet).
 
@@ -320,7 +323,9 @@ router.post('/inventory/adjust', async (req, res, next) => {
 
 router.delete('/inventory/adjust/:id', async (req, res, next) => {
   try {
-    await pool.query('DELETE FROM stock_adjustments WHERE id = ?', [req.params.id]);
+    // Automatic delivery transfers are not deleted one by one (that would leave empty and filled
+    // out of step); they go away when their delivery is deleted.
+    await pool.query('DELETE FROM stock_adjustments WHERE id = ? AND delivery_id IS NULL', [req.params.id]);
     res.redirect('/admin/inventory');
   } catch (err) { next(err); }
 });
@@ -675,6 +680,10 @@ router.post('/deliveries', async (req, res, next) => {
     const totalAmount = round2(items.reduce((s, i) => s + i.subtotal, 0));
     const paid = Math.max(0, round2(parseFloat(amount_paid) || 0));
 
+    // Urgent deliveries: if more bottles are going out than are in filled stock, the missing
+    // bottles are taken from empty stock automatically (saved together with the delivery below).
+    const shortfalls = await planShortfalls(items.map(i => ({ variantId: i.variantId, quantity: i.quantity })));
+
     try {
       // One transaction: either the whole delivery is saved (customer, invoice
       // number, items, petrol expense) or none of it is.
@@ -737,6 +746,8 @@ router.post('/deliveries', async (req, res, next) => {
           );
         }
 
+        await saveAutoTransfers(q, { deliveryId, date, invoiceNumber, shortfalls });
+
         if (petrol > 0) {
           await q(
             `INSERT INTO expenses (date, category, amount, description) VALUES (?, 'petrol', ?, ?)`,
@@ -777,7 +788,7 @@ router.get('/deliveries/:id/invoice/:copyType', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Delete a delivery (its line items go with it automatically). Note: this does
+// Delete a delivery (its line items and any automatic empty -> filled transfers go with it). Note: this does
 // NOT remove the matching auto-logged petrol expense (there's no link between
 // them) - delete that separately on the Expenses page if needed. The invoice
 // number is not reused.

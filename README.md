@@ -88,6 +88,12 @@ change this immediately in Settings, same as on the hosted version.
     "Set stock to actual count", type what is really on the shelf, and the
     system records the difference. These corrections change stock numbers only,
     never expenses or revenue.
+  - **Urgent deliveries**: when you save a delivery that needs more filled
+    bottles than are in filled stock, the missing bottles are moved from empty
+    stock to filled automatically (per type/quality), so filled stock never goes
+    negative. They show in "Corrections made so far" as Automatic. If you log
+    those same bottles as filled later, the system gives the borrowed amount
+    back, so nothing is counted twice. Deleting the invoice undoes the transfer.
   - **PET sheets, labels & caps**: PET sheets and labels are counted in kg, caps
     in pieces. Record purchases (cost auto-logs as an expense), opening stock,
     what production used, and wastage. Set a "warn below" level per material to

@@ -150,6 +150,9 @@ CREATE TABLE IF NOT EXISTS stock_adjustments (
   kind VARCHAR(10) NOT NULL CHECK (kind IN ('empty','filled')),
   quantity INTEGER NOT NULL,
   notes TEXT,
+  -- Set only on the automatic empty -> filled transfers made when a delivery needs more filled
+  -- bottles than were in stock. Deleting that delivery removes its transfers with it.
+  delivery_id INTEGER REFERENCES deliveries(id) ON DELETE CASCADE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

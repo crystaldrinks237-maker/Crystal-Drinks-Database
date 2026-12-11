@@ -106,11 +106,15 @@
             <td data-label="Change" class="<%= a.quantity < 0 ? 'text-red' : 'text-green' %>"><%= a.quantity > 0 ? '+' : '' %><%= a.quantity %></td>
             <td data-label="Notes"><%= a.notes || '-' %></td>
             <td data-label="">
+              <% if (a.delivery_id) { %>
+                <span class="muted">Automatic</span>
+              <% } else { %>
               <form method="POST" action="/admin/inventory/adjust/<%= a.id %>"
                 onsubmit="return confirm('Delete this correction? The stock number will go back to what it was before.')" style="display:inline">
                 <input type="hidden" name="_method" value="DELETE">
                 <button type="submit" class="btn btn-sm btn-red">Delete</button>
               </form>
+              <% } %>
             </td>
           </tr>
         <% }) %>
