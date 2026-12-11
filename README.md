@@ -94,6 +94,11 @@ change this immediately in Settings, same as on the hosted version.
     negative. They show in "Corrections made so far" as Automatic. If you log
     those same bottles as filled later, the system gives the borrowed amount
     back, so nothing is counted twice. Deleting the invoice undoes the transfer.
+  - **Automatic PET sheet & cap use**: every bottle filled deducts caps (1 per
+    bottle) and PET sheets (bottle size / "bottles per kg" set per type on the
+    Products page, e.g. 45 for 500ml, 34 for 1500ml and above). Counted from the
+    date set on the Inventory page, so enter your opening stock as of that day.
+    Labels are not deducted automatically.
   - **PET sheets, labels & caps**: PET sheets and labels are counted in kg, caps
     in pieces. Record purchases (cost auto-logs as an expense), opening stock,
     what production used, and wastage. Set a "warn below" level per material to

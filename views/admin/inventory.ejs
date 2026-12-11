@@ -204,6 +204,27 @@
       Stock = what you bought + opening stock &minus; what you used or wasted. Set a warning level and the
       dashboard will warn you when stock drops below it (leave it at 0 for no warning).
     </p>
+    <p class="muted">
+      <strong>Automatic use:</strong> PET sheets and caps are deducted by themselves every time bottles are filled
+      &mdash; bottles logged in Attendance, plus the ones an urgent delivery moved from empty to filled. PET sheets use
+      each bottle type's &ldquo;bottles per kg&rdquo; (set on the Products page); caps use the number per bottle shown below.
+      So enter only what you buy and what you count; no need to record &ldquo;used in production&rdquo; for them.
+    </p>
+    <form method="POST" action="/admin/inventory/materials/usage-start" class="row" style="align-items:flex-end">
+      <div class="field" style="max-width:220px">
+        <label>Count automatic use from</label>
+        <input type="date" name="usage_start" value="<%= usage.startDate || '' %>" required>
+      </div>
+      <button type="submit" class="btn btn-sm">Save date</button>
+      <span class="muted" style="margin-bottom:6px">Use the day you counted your opening stock. Bottles filled before it are not deducted.</span>
+    </form>
+    <% if (usage.unsetBottles > 0) { %>
+      <div class="card" style="border-color:#f59e0b; background:#fffbeb; color:#92400e;">
+        <%= usage.unsetBottles %> bottles filled since <%= usage.startDate %> are of types with no &ldquo;bottles per kg of PET&rdquo; set
+        (<%= usage.unsetTypes.join(', ') %>), so no PET sheets were deducted for them.
+        <a href="/admin/products">Set it on the Products page</a>.
+      </div>
+    <% } %>
     <% materials.forEach(m => { %>
       <form method="POST" action="/admin/inventory/materials/<%= m.id %>/update" class="row" style="align-items:center;margin-bottom:8px">
         <div class="field" style="flex:2;margin-bottom:0">
@@ -212,7 +233,18 @@
         <div style="min-width:130px">
           <strong class="<%= m.low || m.stock < 0 ? 'text-red' : '' %>"><%= fmtQty(m.stock, m.unit) %> <%= m.unit %></strong>
           <span class="muted">in stock</span>
+          <% if (m.auto_use) { %><div class="muted" style="font-size:0.8rem">used automatically: <%= fmtQty(m.autoUsed, m.unit) %> <%= m.unit %></div><% } %>
         </div>
+        <div style="min-width:190px">
+          <select name="auto_use" style="width:100%">
+            <option value="" <%= !m.auto_use ? 'selected' : '' %>>Deduct by hand</option>
+            <option value="pet_yield" <%= m.auto_use === 'pet_yield' ? 'selected' : '' %>>Auto: by bottle size (kg)</option>
+            <option value="bottle_count" <%= m.auto_use === 'bottle_count' ? 'selected' : '' %>>Auto: per bottle filled</option>
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:4px;width:auto;margin-bottom:0;white-space:nowrap" title="Only used with 'per bottle filled'">
+          <input type="number" name="per_bottle_qty" min="0" step="0.001" value="<%= fmtQty(m.per_bottle_qty, 'kg') %>" style="width:70px"> per bottle
+        </label>
         <label style="display:flex;align-items:center;gap:4px;width:auto;margin-bottom:0;white-space:nowrap">
           Warn below <input type="number" name="low_stock_threshold" min="0" step="<%= m.unit === 'pcs' ? 1 : 0.001 %>" value="<%= fmtQty(m.low_stock_threshold, m.unit) %>" style="width:90px"> <%= m.unit %>
         </label>
@@ -281,8 +313,9 @@
   <div class="card">
     <h2>Opening stock, usage &amp; corrections</h2>
     <p class="muted" style="margin-top:-6px">
-      Enter what you already had before using the system as <strong>Opening stock</strong>. Record what the
-      production used as <strong>Used in production</strong>. Type a plain positive number for opening, used
+      Enter what you have now as <strong>Opening stock</strong> (and set &ldquo;Count automatic use from&rdquo; above to
+      that day). Materials set to automatic are deducted by themselves; use <strong>Used in production</strong> only for
+      materials you deduct by hand (such as labels). Type a plain positive number for opening, used
       and wasted; only <strong>Correction</strong> takes a minus sign.
     </p>
     <form method="POST" action="/admin/inventory/materials/adjust">

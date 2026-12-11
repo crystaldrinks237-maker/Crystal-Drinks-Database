@@ -12,7 +12,7 @@ const { ensureAllVariantsExist } = require('../lib/migrate');
 const { round2, listCustomersWithBalances, getBalance, findCustomerByName } = require('../lib/customerService');
 const {
   round3, getBottleTotals, getVariantStockMap, getVariantStock, getMaterialsWithStock,
-  planShortfalls, saveAutoTransfers
+  planShortfalls, saveAutoTransfers, getAutoUsage
 } = require('../lib/stockService');
 
 // A "pet" is a crate; how many bottles it holds depends on the type (bottle_types.bottles_per_pet).
@@ -276,7 +276,7 @@ router.get('/inventory', async (req, res, next) => {
       byVariant,
       variantsForPurchase: await activeVariants(),
       allVariants, adjustments,
-      materials, materialPurchases, materialAdjustments,
+      materials, materialPurchases, materialAdjustments, usage: await getAutoUsage(),
       error: req.query.error || null
     });
   } catch (err) { next(err); }
@@ -347,13 +347,26 @@ router.post('/inventory/materials', async (req, res, next) => {
   }
 });
 
+// The date automatic deduction starts from. Set it to the day you counted your opening stock:
+// bottles filled on or after that day are deducted, earlier ones are not.
+router.post('/inventory/materials/usage-start', async (req, res, next) => {
+  try {
+    const d = String(req.body.usage_start || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.redirect('/admin/inventory?error=' + encodeURIComponent('Pick a valid date.'));
+    await pool.query('INSERT INTO settings ("key", value) VALUES (?, ?) ON CONFLICT ("key") DO UPDATE SET value = EXCLUDED.value', ['material_usage_start', d]);
+    res.redirect('/admin/inventory#materials');
+  } catch (err) { next(err); }
+});
+
 router.post('/inventory/materials/:id/update', async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
     if (!name) return res.redirect('/admin/inventory?error=' + encodeURIComponent('A material needs a name.'));
     await pool.query(
-      'UPDATE materials SET name = ?, low_stock_threshold = ?, active = ? WHERE id = ?',
-      [name, Math.max(0, round3(parseFloat(req.body.low_stock_threshold) || 0)), req.body.active ? 1 : 0, req.params.id]
+      'UPDATE materials SET name = ?, low_stock_threshold = ?, active = ?, auto_use = ?, per_bottle_qty = ? WHERE id = ?',
+      [name, Math.max(0, round3(parseFloat(req.body.low_stock_threshold) || 0)), req.body.active ? 1 : 0,
+       ['bottle_count', 'pet_yield'].includes(req.body.auto_use) ? req.body.auto_use : null,
+       Math.max(0, round3(parseFloat(req.body.per_bottle_qty))) || 1, req.params.id]
     );
     res.redirect('/admin/inventory');
   } catch (e) {
@@ -516,6 +529,12 @@ router.delete('/inventory/purchase/:id', async (req, res, next) => {
 });
 
 // ---------- PRODUCTS (bottle types, qualities, variants) ----------
+// "Bottles per kg of PET sheets" for a type: a positive number, or empty/0 for "not set".
+function parsePetYield(v) {
+  const n = parseFloat(v);
+  return n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
 router.get('/products', async (req, res, next) => {
   try {
     const [types] = await pool.query('SELECT * FROM bottle_types ORDER BY name');
@@ -531,7 +550,7 @@ router.post('/products/types', async (req, res, next) => {
     const perPet = Math.max(1, parseInt(req.body.bottles_per_pet, 10) || 6);
     if (name && name.trim()) {
       try {
-        await pool.query('INSERT INTO bottle_types (name, bottles_per_pet) VALUES (?, ?)', [name.trim(), perPet]);
+        await pool.query('INSERT INTO bottle_types (name, bottles_per_pet, bottles_per_kg_pet) VALUES (?, ?, ?)', [name.trim(), perPet, parsePetYield(req.body.bottles_per_kg_pet)]);
         await ensureAllVariantsExist(pool);
       } catch (e) {
         if (e.code !== '23505') throw e; // duplicate name, ignore
@@ -545,7 +564,8 @@ router.post('/products/types/:id', async (req, res, next) => {
   try {
     const { name, active } = req.body;
     const perPet = Math.max(1, parseInt(req.body.bottles_per_pet, 10) || 6);
-    await pool.query('UPDATE bottle_types SET name = ?, active = ?, bottles_per_pet = ? WHERE id = ?', [name, active ? 1 : 0, perPet, req.params.id]);
+    await pool.query('UPDATE bottle_types SET name = ?, active = ?, bottles_per_pet = ?, bottles_per_kg_pet = ? WHERE id = ?',
+      [name, active ? 1 : 0, perPet, parsePetYield(req.body.bottles_per_kg_pet), req.params.id]);
     res.redirect('/admin/products');
   } catch (err) { next(err); }
 });

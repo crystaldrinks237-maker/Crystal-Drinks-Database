@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS bottle_types (
   name VARCHAR(255) NOT NULL UNIQUE,
   active SMALLINT NOT NULL DEFAULT 1,
   bottles_per_pet INTEGER NOT NULL DEFAULT 6,
+  -- How many bottles of this type one kg of PET sheets makes (e.g. 45 for 500ml). Empty = unknown,
+  -- in which case no PET sheets are deducted automatically for this type.
+  bottles_per_kg_pet DECIMAL(8,2),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -163,6 +166,11 @@ CREATE TABLE IF NOT EXISTS materials (
   name VARCHAR(255) NOT NULL UNIQUE,
   unit VARCHAR(10) NOT NULL CHECK (unit IN ('kg','pcs')),
   low_stock_threshold DECIMAL(12,3) NOT NULL DEFAULT 0,
+  -- Automatic deduction when bottles are filled: NULL = none (you enter usage by hand),
+  -- 'bottle_count' = per_bottle_qty of this material per bottle filled (caps: 1),
+  -- 'pet_yield' = kg worked out from each bottle type's bottles_per_kg_pet (PET sheets).
+  auto_use VARCHAR(12) CHECK (auto_use IN ('bottle_count','pet_yield')),
+  per_bottle_qty DECIMAL(12,3) NOT NULL DEFAULT 1,
   active SMALLINT NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
